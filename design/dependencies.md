@@ -87,6 +87,19 @@ Security updates skip the cooldown. "Latest release" in the rule at the top of
 this page therefore means the latest one that is at least a week old, unless a
 security fix is waiting.
 
+The Dependencies workflow of this repository
+(`.github/workflows/dependencies.yml`, Mondays at 06:00 UTC and on demand)
+follows the same cooldown. Its lockfile check runs `cargo update` and looks up
+on crates.io each new version that Cargo treats as compatible with a version
+already in `Cargo.lock`: same major from 1.0, same minor for 0.x, same version
+for 0.0.x. A crate new to the lockfile, or a second copy of one at an
+incompatible version, is judged through the update that pulled it in. The
+cutoff follows Dependabot's last Friday run: a version published before 07:00,
+Brussels time, on the Friday one week before that run is pending and fails the
+check. On Monday 7 December 2026, for example, the cutoff is Friday 27 November
+at 07:00. A later version is listed as held by the cooldown and does not fail
+the check. A lookup that fails counts as pending.
+
 The commit prefix decides whether an update ships. Cargo and npm entries use
 `prefix: fix` with `include: scope`, so their pull requests and squash commits
 read `fix(deps): ...`, or `fix(deps-dev): ...` for npm devDependencies.
@@ -102,10 +115,12 @@ npm updates are all `fix`, devDependencies included.
 
 Minor and patch updates arrive grouped in `cargo-minor` and `npm-minor`.
 Security fixes that are minor or patch arrive in `cargo-security` or
-`npm-security`. Anything Dependabot treats as major for Cargo or npm comes as
-its own pull request, including a 0.x minor jump such as 0.41 to 0.43. A person
-decides on those. GitHub Actions updates, majors included, arrive together in
-the `actions` group.
+`npm-security`. Dependabot never groups updates of transitive Cargo crates, so
+each of those comes as its own pull request, on a branch such as
+`dependabot/cargo/allocator-api2-0.2.22`. Anything Dependabot treats as major
+for Cargo or npm also comes as its own pull request, including a 0.x minor jump
+such as 0.41 to 0.43. A person decides on majors. GitHub Actions updates,
+majors included, arrive together in the `actions` group.
 
 `.github/workflows/weekly-merge.yml` in this repository runs at 10:07 every day
 except Monday and at 16:07 on Friday, Brussels time. In each repository listed
@@ -113,15 +128,36 @@ in `WEEKLY_MERGE_REPOS`, it squash-merges a Dependabot pull request when all of
 these hold:
 
 - it comes from a `cargo-minor`, `cargo-dev`, `cargo-security`, `npm-minor` or
-  `npm-security` branch;
+  `npm-security` branch, or it is a single update that passes the rule below;
 - its title starts with `fix(deps)` or `fix(deps-dev)`;
 - every commit on it is a verified Dependabot commit;
 - every required check passed.
 
+A single update is a Cargo or npm pull request from any other Dependabot
+branch. The workflow reads the `updated-dependencies` block that Dependabot
+writes into its signed commit message. It merges only when that block lists
+exactly one update, with the name and new version given in the title, and
+that update is one of these:
+
+- a patch update (`update-type: version-update:semver-patch`), unless the new
+  version is 0.0.x;
+- a minor update (`update-type: version-update:semver-minor`) to version 1.0
+  or later.
+
+Anything else is left for a person, with the reason in the run summary: a
+major update, a 0.x minor such as unicode-width 0.1.14 to 0.2.3, any 0.0.x
+update, a block that is missing or unreadable, or one that lists more than one
+update. A group or single pull request that is still not mergeable 4 days after
+it opened goes to the attention issue (design/releases.md, "The Sunday
+release").
+
 A `cargo-dev` pull request is squashed under a `chore(deps)` subject, so it
-never releases. The runs of the Sunday release window (design/releases.md, "The
-Sunday release") merge no Dependabot pull request, and the daily run skips
-Monday because Monday morning is part of that window.
+never releases. That covers only the crates the group lists. A transitive
+crate that only they pull in, such as a dependency of criterion, arrives as a
+single update marked `dependency-type: indirect` like any other, so it merges
+as `fix(deps)` and releases. The runs of the Sunday release window
+(design/releases.md, "The Sunday release") merge no Dependabot pull request,
+and the daily run skips Monday because Monday morning is part of that window.
 
 It merges with the colony-release-bot App on purpose. A merge made with
 GITHUB_TOKEN starts no workflow, so release.yml would not run and the release

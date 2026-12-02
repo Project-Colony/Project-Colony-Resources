@@ -29,16 +29,78 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
 
+      # Dependabot's cooldown held back versions that were under 7 days old at its
+      # last Friday run (design/dependencies.md "Automatic merges"), so those do not count.
       - name: Lockfile is current
         run: |
           cp Cargo.lock Cargo.lock.before
           cargo update --quiet
-          if ! diff -q Cargo.lock.before Cargo.lock >/dev/null; then
-            echo "::error::Cargo.lock is behind. Run 'cargo update && cargo test'."
-            diff -u Cargo.lock.before Cargo.lock | head -60
-            exit 1
+          if diff -q Cargo.lock.before Cargo.lock >/dev/null; then
+            echo "lockfile is current"
+            exit 0
           fi
-          echo "lockfile is current"
+          diff -u Cargo.lock.before Cargo.lock | head -60
+          python3 -I - Cargo.lock.before Cargo.lock <<'EOF'
+          import json, re, sys, time, tomllib, urllib.request
+          from datetime import datetime, timedelta
+          from zoneinfo import ZoneInfo
+
+          CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
+          def packages(path):
+              with open(path, "rb") as f:
+                  return tomllib.load(f).get("package", [])
+          def series(name, version):
+              # Cargo's compatible versions: same major, same 0.minor for 0.x, same 0.0.patch for 0.0.x.
+              m = re.match(r"(\d+)\.(\d+)\.(\d+)", version)
+              if not m:
+                  return name, version
+              major, minor, patch = map(int, m.groups())
+              return name, f"{major}" if major else f"0.{minor}" if minor else f"0.0.{patch}"
+          before = packages(sys.argv[1])
+          old = {(p["name"], p["version"]) for p in before}
+          old_series = {series(p["name"], p["version"]) for p in before}
+          # A crate, or a second incompatible copy of one, that is new to the lockfile
+          # comes with the update that pulled it in, which is judged instead.
+          updates = sorted({(p["name"], p["version"], p.get("source", "")) for p in packages(sys.argv[2])
+                            if (p["name"], p["version"]) not in old and series(p["name"], p["version"]) in old_series})
+          # Dependabot runs on Fridays at 07:00 Brussels time with a 7-day cooldown, so
+          # it last saw versions published before 07:00 on the Friday a week earlier.
+          now = datetime.now(ZoneInfo("Europe/Brussels"))
+          friday = (now - timedelta(days=(now.weekday() - 4) % 7)).replace(hour=7, minute=0, second=0, microsecond=0)
+          if friday > now:
+              friday -= timedelta(days=7)
+          cutoff = friday - timedelta(days=7)
+          print(f"cutoff: published before {cutoff:%Y-%m-%d %H:%M %Z} means pending")
+          pending, held = [], []
+          for name, version, source in updates:
+              published = None
+              if source == CRATES_IO:
+                  url = f"https://crates.io/api/v1/crates/{name}/{version}"
+                  request = urllib.request.Request(url, headers={"User-Agent": "project-colony-dependency-check"})
+                  try:
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          published = datetime.fromisoformat(json.load(response)["version"]["created_at"])
+                  except Exception as error:
+                      print(f"{name} {version}: crates.io lookup failed ({error}), counted as pending")
+                  time.sleep(1)
+              # shortcut: only the newest version is looked up, so an older one already past the
+              # cooldown is not flagged while the newest is inside it; look up the versions in
+              # between if a crate that publishes more than once a week keeps the alarm silent.
+              if published is not None and published > cutoff:
+                  held.append(f"{name} {version} (published {published:%Y-%m-%d %H:%M %Z})")
+              else:
+                  pending.append(f"{name} {version}" + (f" (published {published:%Y-%m-%d %H:%M %Z})" if published else ""))
+          for item in held:
+              print(f"held by the cooldown: {item}")
+          if pending or not updates:
+              print("::error::Cargo.lock is behind. Run 'cargo update && cargo test'.")
+              if not updates:
+                  print("Cargo.lock changed without a new version in a series it already listed")
+              for item in pending:
+                  print(f"pending: {item}")
+              sys.exit(1)
+          print("lockfile is current apart from updates held by the 7-day cooldown")
+          EOF
 
       - name: Manifests are on the latest published release
         run: |

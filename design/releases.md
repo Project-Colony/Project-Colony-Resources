@@ -619,7 +619,7 @@ At the top of the `release-please` job, before the release-please step:
       # one written with GITHUB_TOKEN gets CI runs that wait for approval.
       - name: Get a colony-release-bot token
         id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.COLONY_BOT_CLIENT_ID }}
           private-key: ${{ secrets.COLONY_BOT_PRIVATE_KEY }}
@@ -658,6 +658,11 @@ pull request when all of these hold:
   finished;
 - fewer than `WEEKLY_RELEASE_CAP` programs (default 4) are building a release.
 
+Lin can also start a release pass from her computer:
+`gh workflow run weekly-merge.yml -R Project-Colony/Project-Colony-Resources -f release=true -f dry_run=false`.
+The job runs for dispatches by MotherSphere only, and such a pass merges by
+the rules above, like a scheduled one.
+
 A program skipped by one run is tried again 30 minutes later. Colony is merged
 last, because the other release builds download Colony's latest release: a run
 merges it only when no other listed program has a Release run going or a
@@ -692,7 +697,11 @@ variables > Actions > Variables), each a comma-separated list with no spaces:
 
 Problems go to the issue "Weekly merge: needs attention" in this repository,
 assigned to MotherSphere. A comment is posted when the list changes, and the
-issue closes when the list is empty. Typical items:
+issue closes when the list is empty. Scheduled runs update it, and so do
+dispatched runs with `dry_run=false` and no `repos` input, such as the release
+passes started from Lin's computer. A dry run leaves the issue alone, and so
+does a run limited with `repos`, which sees only part of the list. Typical
+items:
 
 - a red release pull request;
 - a release pull request not opened by the App;
