@@ -1,7 +1,8 @@
 name: Weekly merge
 
 # Every day except Monday, squash-merges green Dependabot minor, patch and
-# security group pull requests, and single patch or 1.x minor updates. From
+# security group pull requests, and single patch updates or minor updates to
+# 1.0 and later. From
 # Sunday 16:07 to Monday 11:37, squash-merges each program's green release
 # pull request, with at most WEEKLY_RELEASE_CAP release builds at once.
 # Merges use the colony-release-bot token so the push to main starts
@@ -202,10 +203,11 @@ jobs:
               "7 10 * * 2-6,0"|"7 16 * * 5"|"7,37 16-23 * * 0"|"7,37 0-11 * * 1") ;;
               *) flag "github.event.schedule is '$SCHEDULE', which matches no entry in weekly-merge.yml. Check the RELEASE test." ;;
             esac
-            last=$(GH_TOKEN=$RESOURCES_TOKEN gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .commit.committer.date) || last=""
-            if [ -n "$last" ] && [ $(( ($(date +%s) - $(date -d "$last" +%s)) / 86400 )) -gt 45 ]; then
-              flag "Project-Colony-Resources has had no commit on main since $last. GitHub turns this schedule off after 60 days without activity."
-            fi
+          fi
+          # Every run: a dispatched run rewrites the attention issue too.
+          last=$(GH_TOKEN=$RESOURCES_TOKEN gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .commit.committer.date) || last=""
+          if [ -n "$last" ] && [ $(( ($(date +%s) - $(date -d "$last" +%s)) / 86400 )) -gt 45 ]; then
+            flag "Project-Colony-Resources has had no commit on main since $last. GitHub turns this schedule off after 60 days without activity."
           fi
 
           release_repos=""
@@ -227,8 +229,9 @@ jobs:
             stuck "$r" && stuck_repos+=" $r"
           done
 
-          # Dependabot: green minor, patch and security groups, and single patch or
-          # 1.x minor updates (transitive crates are never grouped), outside the release window.
+          # Dependabot: green minor, patch and security groups, and single patch updates
+          # or minor updates to 1.0 and later (transitive crates are never grouped),
+          # outside the release window.
           group_re='^dependabot/(cargo|npm_and_yarn)/(.+/)?(cargo-minor|cargo-dev|cargo-security|npm-minor|npm-security)-[0-9a-f]+$'
           single_re='^dependabot/(cargo|npm_and_yarn)/'
           fix_re='^fix\(deps(-dev)?\): '
@@ -248,11 +251,13 @@ jobs:
                 elif ! [[ $ref =~ $single_re ]]; then say "$r#$n: not a minor, patch or security group, left for a person: $title"; continue
                 fi
                 if ! [[ $title =~ $fix_re ]]; then say "$r#$n: title older than the template, comment @dependabot recreate: $title"; continue; fi
-                others=$(gh api "repos/$org/$r/pulls/$n/commits" \
-                           --jq '[.[] | select(.author.login != "dependabot[bot]" or (.commit.verification.verified | not))] | length' </dev/null) || others=1
+                # One read for both checks, tied to the head that merge() will match.
+                commits=$(gh api "repos/$org/$r/pulls/$n/commits" </dev/null) || commits=null
+                others=$(jq '[.[] | select(.author.login != "dependabot[bot]" or (.commit.verification.verified | not))] | length' <<<"$commits") || others=1
                 if [ "$others" != 0 ]; then say "$r#$n: has commits not signed by Dependabot, left for a person"; continue; fi
+                if [ "$(jq -r 'last | .sha' <<<"$commits")" != "$sha" ]; then say "$r#$n: new commits since the list was read, next run"; continue; fi
                 if [ "$group" = false ]; then
-                  why=$(gh api "repos/$org/$r/pulls/$n/commits" --jq '.[].commit.message' </dev/null | single_ok "$title" 2>&1)
+                  why=$(jq -r '.[].commit.message' <<<"$commits" | single_ok "$title" 2>&1)
                   if [ $? != 0 ]; then say "$r#$n: single update left for a person (${why:-commit metadata unreadable}): $title"; continue; fi
                 fi
                 why=$(green "$r" "$n"); rc=$?
