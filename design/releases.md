@@ -639,7 +639,8 @@ client id from the organisation variable `COLONY_BOT_CLIENT_ID`. The
 organisation variable `COLONY_BOT_APP_ID` holds the numeric App id; v3.3.0 of
 the action deprecates its `app-id` input, so no workflow reads it any more. The
 `COLONY_BOT_PRIVATE_KEY` organisation secret is visible to this repository and
-the 20 programs only, so a new program has to be added to that list.
+the programs in `WEEKLY_RELEASE_REPOS` only, so a new program has to be added to
+that list.
 
 weekly-merge.yml runs every 30 minutes from Sunday 16:07 to Monday 11:37,
 Brussels time. GitHub applies the time zone, so the hour follows summer time. A
@@ -706,7 +707,9 @@ items:
 - a red release pull request;
 - a release pull request not opened by the App;
 - a draft release older than three hours, with the recovery command
-  `gh workflow run release.yml -R Project-Colony/<repo> --ref vX.Y.Z -f tag=vX.Y.Z`;
+  `gh workflow run release.yml -R Project-Colony/<repo> --ref vX.Y.Z -f tag=vX.Y.Z`.
+  DoroCord builds, signs and publishes in its own workflow, which has no such
+  dispatch: re-run the failed jobs of its Release run instead;
 - a release pull request merged but never tagged, with the command to re-run
   that Release run.
 
