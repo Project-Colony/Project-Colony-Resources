@@ -11,7 +11,7 @@ on; where they disagree, the choice below is the one to follow going forward.
 | `README.md` | yes | the front door, see below |
 | `LICENSE` | yes | GPL-3.0-or-later, same text as the rest of the org |
 | `colony.json` | for programs | the launcher manifest, see [releases.md](releases.md) |
-| `CHANGELOG.md` | for programs | written by release-please, never by hand |
+| `CHANGELOG.md` | for programs | written by release-please, never by hand. The release page also has a summary, and a person writes that one: see [releases.md](releases.md#the-summary) |
 | `CONTRIBUTING.md` | when contributions are wanted | how to build, test, and what a good PR looks like |
 | `SECURITY.md` | when there is an attack surface | how to report a vulnerability, privately |
 | `docs/` | beyond a few screens | see below |

@@ -6,8 +6,9 @@ name: Weekly merge
 # Sunday 16:07 to Monday 11:37, squash-merges each program's green release
 # pull request, with at most WEEKLY_RELEASE_CAP release builds at once.
 # Merges use the colony-release-bot token so the push to main starts
-# release.yml. Rules: design/dependencies.md
-# "Automatic merges" and design/releases.md "The Sunday release".
+# release.yml. A release that holds more than dependency updates waits until
+# someone has written its summary. Rules: design/dependencies.md
+# "Automatic merges", design/releases.md "The summary" and "The Sunday release".
 on:
   schedule:
     # Not Monday, which is inside the release window. Sunday comes last in the
@@ -54,6 +55,11 @@ jobs:
       contents: read
       issues: write
     steps:
+      # For tools/release_summary.py.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Get a colony-release-bot token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -309,6 +315,14 @@ jobs:
             # CI needs a few minutes to report after release-please refreshes the pull request.
             if [ $rc = 2 ] && [ "$fresh" = true ]; then rc=1; fi
             if [ $rc = 2 ]; then flag "$r#$n: release pull request not mergeable ($why)."; continue; fi
+            # Flagged on Friday, so there are two days left to write it, and in the window.
+            summary=$(python3 -I tools/release_summary.py "$org/$r" "$n" --dry-run 2>&1 </dev/null); sc=$?
+            if [ $sc = 3 ]; then
+              note="$r#$n: $summary. Not released until its summary is written or updated: a comment on https://github.com/$org/$r/pull/$n whose first line is /summary."
+              if [ "$RELEASE" = true ] || [ "$SCHEDULE" = "7 16 * * 5" ]; then flag "$note"; else say "$note"; fi
+              continue
+            fi
+            if [ $sc != 0 ]; then wait_or_flag "$r#$n: $summary."; continue; fi
             if [ "$RELEASE" != true ]; then say "$r#$n: release pull request ${why:-green}, merged in the Sunday window"; continue; fi
             if busy "$r"; then others_waiting=1; wait_or_flag "$r#$n: a Release run is still going."; continue; fi
             if [ $rc = 1 ]; then others_waiting=1; wait_or_flag "$r#$n: $why."; continue; fi
@@ -317,6 +331,11 @@ jobs:
               wait_or_flag "$r#$n: green, waiting until no other release is building or waiting for checks."; continue
             fi
             if [ "$in_flight" -ge "$CAP" ]; then others_waiting=1; wait_or_flag "$r#$n: green, waiting for a release slot ($in_flight building)."; continue; fi
+            # Last thing before the merge: a push to main makes release-please rewrite the body.
+            if [ "$DRY_RUN" != true ]; then
+              summary=$(python3 -I tools/release_summary.py "$org/$r" "$n" 2>&1 </dev/null) \
+                || { others_waiting=1; wait_or_flag "$r#$n: $summary."; continue; }
+            fi
             merge "$r" "$n" "$sha" && in_flight=$((in_flight + 1))
           done
           exit 0

@@ -63,6 +63,18 @@ jobs:
       - name: colony-ui is publishable
         run: cargo package -p colony-ui
 
+  # weekly-merge.yml trusts this script to say whether a release may go out.
+  tools:
+    name: tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tests
+        run: python3 -m unittest discover -s tools
+
   # rust-version in Cargo.toml is a promise to every program that depends on
   # colony-ui. Without this job nothing ever builds on it, and it drifts.
   #
