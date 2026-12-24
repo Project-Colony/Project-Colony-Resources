@@ -11,6 +11,7 @@ shared workflow.
 
 ```
 conventional commits  →  release-please opens a release PR
+a person              →  writes the summary, as a comment on that PR
 merge the PR          →  a tag is created, its release held as a draft
 the tag               →  builds the platform binaries (no key on these runners)
                       →  sign-and-publish signs them, uploads them,
@@ -18,8 +19,9 @@ the tag               →  builds the platform binaries (no key on these runners
 colony.json           →  the launcher finds and installs them
 ```
 
-Nothing is released by hand. The commit messages are the input; everything after
-is mechanical.
+Versions, tags, builds, signatures and publishing are never done by hand. The
+text people read is: release-please lists commit titles, and a list of titles
+does not tell a user what changed for them.
 
 ## 1. Commit messages
 
@@ -119,6 +121,57 @@ Recovering afterwards is awkward: the change is already on `main` under a
 subject release-please will not act on, and pushing a corrected commit directly
 does not help either (see the trap above). `Release-As: X.Y.Z` in the footer of
 a later commit is the designed escape hatch.
+
+### The summary
+
+Every release starts with a few paragraphs written for its users, above the
+generated list. They say what changed for them, which reported issues are
+settled and how, and what to do when upgrading. The generated list stays below,
+untouched.
+
+Write it as a comment on the release pull request, with `/summary` alone on the
+first line:
+
+```
+/summary
+This release fixes the window that closed when you clicked between two buttons.
+
+### Before you upgrade
+
+...
+```
+
+It lives in a comment because release-please rewrites the body of its pull
+request on every push to `main`. Right before the merge,
+[`tools/release_summary.py`](../tools/release_summary.py) copies the comment
+into the body, under the version heading, and release-please publishes that body
+as the release notes. The text is there from the moment the release is public.
+
+- Only comments by the accounts in `SUMMARY_AUTHORS` count (default:
+  MotherSphere). Anyone can comment on a public pull request.
+- The comment can be edited. A feature or a fix merged after its last edit makes
+  it stale, and it has to be updated. Dependency updates do not.
+- Do not use `<details>`: release-please reads it as a separate release.
+- `test:`, `ci:` and `chore:` commits are hidden from the generated list. One
+  that closes an issue still needs a sentence, because whoever reported the
+  issue looks for the answer there. Colony Firewall Control 0.10.2 went out
+  without a word about the issue it settled, for this reason.
+- A release made only of dependency updates needs no comment. The script adds
+  one standard sentence.
+
+The Sunday release does this on its own. When you merge a release pull request
+yourself, run the script just before:
+
+```sh
+tools/release_summary.py Project-Colony/<repo> <pull request>
+```
+
+It prints what it did, or what is missing. `--dry-run` only checks. For a
+release that is already out, edit its notes with `gh release edit <tag>
+--notes-file`, and keep the generated part.
+
+`CHANGELOG.md` stays as release-please writes it. The summary is on the release
+page only.
 
 ## 2. Versioning
 
@@ -655,6 +708,8 @@ pull request when all of these hold:
 - colony-release-bot opened it from its own branch, it is not a draft, and its
   commits come from release-please or the Cargo.lock sync;
 - every required check passed;
+- it only updates dependencies, or its summary is written and up to date
+  ("The summary", above);
 - the program has no Release run queued or running, and its last release
   finished;
 - fewer than `WEEKLY_RELEASE_CAP` programs (default 4) are building a release.
@@ -705,6 +760,8 @@ does a run limited with `repos`, which sees only part of the list. Typical
 items:
 
 - a red release pull request;
+- a release pull request whose summary is missing or stale. The Friday run lists
+  these too, two days before the window;
 - a release pull request not opened by the App;
 - a draft release older than three hours, with the recovery command
   `gh workflow run release.yml -R Project-Colony/<repo> --ref vX.Y.Z -f tag=vX.Y.Z`.
