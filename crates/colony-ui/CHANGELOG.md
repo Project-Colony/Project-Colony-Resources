@@ -6,6 +6,13 @@ release-please writes this file from the conventional commits, starting after
 Notable changes to the `colony-ui` crate. Versions follow semver; while the
 crate is 0.x, anything that breaks a consumer bumps the minor version.
 
+## [0.1.8](https://github.com/Project-Colony/Project-Colony-Resources/compare/colony-ui-v0.1.7...colony-ui-v0.1.8) (2026-12-27)
+
+
+### Fixes
+
+* **colony-ui:** keep the switch whole beside a long description ([#55](https://github.com/Project-Colony/Project-Colony-Resources/issues/55)) ([7363d89](https://github.com/Project-Colony/Project-Colony-Resources/commit/7363d89d082f1406d207249d09a82199f6805adc))
+
 ## [0.1.7](https://github.com/Project-Colony/Project-Colony-Resources/compare/colony-ui-v0.1.6...colony-ui-v0.1.7) (2026-11-09)
 
 
