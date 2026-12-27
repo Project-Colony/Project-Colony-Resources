@@ -61,8 +61,10 @@ where
                     .font(typo.regular)
                     .color(Palette::TEXT_DIMMER()),
             ]
-            .spacing(2),
-            container(text("")).width(Length::Fill),
+            .spacing(2)
+            // Not a space that fills: a row gives such children what is left,
+            // and beside a long description that was nothing for the pill.
+            .width(Length::Fill),
             pill,
         ]
         .spacing(10)
@@ -84,4 +86,31 @@ where
         }
     })
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iced::advanced::{layout::Limits, renderer::Headless, widget::Tree};
+
+    #[test]
+    fn a_long_description_leaves_the_pill_its_width() {
+        let renderer = <iced::Renderer as Headless>::new(
+            iced::Font::DEFAULT,
+            iced::Pixels(16.0),
+            Some("tiny-skia"),
+        );
+        let renderer = iced::futures::executor::block_on(renderer).unwrap();
+        for description in ["", "short", &"a long description ".repeat(20)] {
+            let mut toggle =
+                functional_toggle(&Typography::current(), "Title", description, true, ());
+            let mut tree = Tree::new(toggle.as_widget());
+            let limits = Limits::new(iced::Size::ZERO, iced::Size::new(400.0, f32::INFINITY));
+            let node = toggle.as_widget_mut().layout(&mut tree, &renderer, &limits);
+            let pill = node.children()[0].children().last().unwrap().bounds();
+            assert_eq!((pill.width, pill.height), (34.0, 18.0), "{description}");
+            // At the right edge, whatever the text is.
+            assert_eq!(pill.x + pill.width, node.size().width - 8.0);
+        }
+    }
 }
